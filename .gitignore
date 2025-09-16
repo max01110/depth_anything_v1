@@ -3,3 +3,5 @@ assets
 __pycache__
 *.pyc
 *.jpg
+metric_depth/checkpoints/depth_anything_vitl14.pth
+metric_depth/checkpoints/depth_anything_metric_depth_outdoor.pt

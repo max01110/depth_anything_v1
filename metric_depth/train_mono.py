@@ -38,7 +38,7 @@ import os
 
 os.environ["PYOPENGL_PLATFORM"] = "egl"
 os.environ["WANDB_START_METHOD"] = "thread"
-
+os.environ["WANDB_MODE"] = "offline"
 
 def fix_random_seed(seed: int):
     import random
@@ -118,11 +118,19 @@ if __name__ == '__main__':
                         help="Number of data loading workers (default: 4)")
     parser.add_argument("--bs", type=int, default=16,
                         help="Batch size (default: 16)")
+    parser.add_argument("--lr", type=float, default=0.000161)
+    parser.add_argument("--max_temp", type=float, default=50.0)
+    parser.add_argument("--attractor_alpha", type=int, default=1000)
+    parser.add_argument("--attractor_gamma", type=int, default=2)
+    parser.add_argument("--attractor_kind", type=str, default="mean")
+    parser.add_argument("--attractor_type", type=str, default="inv")
+    parser.add_argument("--min_temp", type=float, default=0.0212) 
     parser.add_argument("--save_dir", type=str, default="./results")
     parser.add_argument("--experiment_name", type=str)
     parser.add_argument("--seed", type=int, default=43,
                         help="Random seed for reproducibility")
-
+    parser.add_argument("--epochs", type=int, default=30)
+    
     args, unknown_args = parser.parse_known_args()
     overwrite_kwargs = parse_unknown(unknown_args)
     
@@ -133,7 +141,7 @@ if __name__ == '__main__':
     if args.trainer is not None:
         overwrite_kwargs["trainer"] = args.trainer
 
-    overwrite_kwargs["config_version"] = "allo" if args.dataset == "allo" else None
+    overwrite_kwargs["config_version"] = "allo" if args.dataset in ("allo", "3d_allo") else None
     config = get_config(args.model, "train", args.dataset, **overwrite_kwargs)
     config.name = args.experiment_name
     config.root = config.save_dir = args.save_dir
@@ -146,6 +154,16 @@ if __name__ == '__main__':
     config.shared_dict = shared_dict
 
     config.batch_size = args.bs
+    config.lr = args.lr
+    config.max_temp = args.max_temp
+    config.min_temp = args.min_temp
+    config.attractor_alpha = args.attractor_alpha
+    config.attractor_gamma = args.attractor_gamma
+    config.attractor_kind = args.attractor_kind
+    config.attractor_type = args.attractor_type
+    config.epochs = args.epochs
+
+
     config.mode = 'train'
     if config.root != "." and not os.path.isdir(config.root):
         os.makedirs(config.root)

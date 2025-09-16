@@ -25,6 +25,7 @@
 # This file is partly inspired from BTS (https://github.com/cleinc/bts/blob/master/pytorch/bts_dataloader.py); author: Jin Han Lee
 
 import itertools
+import warnings
 import os
 import random
 from pathlib import Path
@@ -136,8 +137,10 @@ class DepthDataLoader(object):
             #* Compose(<zoedepth.data.data_mono.ToTensor object)
             #* Normalization is disabled by default
 
-        if config.dataset == 'allo':
+        if config.dataset in ('allo', '3d_allo'):
             dataset = ALLODataLoadPreprocess
+        # elif config.dataset == 'STU-KITTI':
+        #     dataset = MixSTUKITTI
         else:
             dataset = DataLoadPreprocess
 
@@ -217,6 +220,175 @@ class RepetitiveRoundRobinDataLoader(object):
     def __len__(self):
         # First samples get repeated, thats why the plus one
         return len(self.dataloaders) * (max(len(dl) for dl in self.dataloaders) + 1)
+
+
+class MixSTUKITTI(torch.utils.data.Dataset):
+    def __init__(self, config, mode, transform=None, is_for_online_eval=False, **kwargs):
+        self.config = config
+        self.mode = mode
+        self.transform = transform
+        self.is_for_online_eval = is_for_online_eval
+        # optional: read device if you actually care
+        self.device = kwargs.get("device", "cpu")
+        self.consistent_method = "resize_crop"
+        self.multiple_of = 14
+
+        # Read file list exactly like DataLoadPreprocess
+        if mode == 'online_eval':
+            with open(config.filenames_file_eval, 'r') as f:
+                self.filenames = f.readlines()
+        else:
+            with open(config.filenames_file, 'r') as f:
+                self.filenames = f.readlines()
+
+        self.filenames = self.filenames[:100] if config.get("debug", False) else self.filenames
+
+        # cached reader same as others
+        if config.use_shared_dict:
+            self.reader = CachedReader(config.shared_dict)
+        else:
+            self.reader = ImReader()
+
+    def __len__(self):
+        return len(self.filenames)
+
+    def postprocess(self, sample):
+        return sample
+
+    def __getitem__(self, idx):
+        sample_path = self.filenames[idx].strip().split()
+        # txt format: <img_left> <gt_depth> <fx> [optional right paths...]
+        focal = float(sample_path[2])
+
+        # choose left/right like original
+        if self.mode == 'train' and self.config.dataset == 'kitti' and \
+           self.config.use_right and random.random() > 0.5:
+            image_rel = remove_leading_slash(sample_path[3])
+            depth_rel = remove_leading_slash(sample_path[4])
+        else:
+            image_rel = remove_leading_slash(sample_path[0])
+            depth_rel = remove_leading_slash(sample_path[1])
+
+        if self.mode == 'online_eval':
+            data_root = self.config.data_path_eval
+            gt_root   = self.config.gt_path_eval
+        else:
+            data_root = self.config.data_path
+            gt_root   = self.config.gt_path
+
+        image_path = os.path.join(data_root, image_rel)
+        depth_path = os.path.join(gt_root,   depth_rel)
+
+        # load
+        image_pil = self.reader.open(image_path)
+        try:
+            depth_pil = self.reader.open(depth_path)
+            has_valid_depth = True
+        except IOError:
+            depth_pil = None
+            has_valid_depth = False
+
+        # KITTI depth is 16-bit disparity-style png; convert to float meters
+        image = np.asarray(image_pil, dtype=np.float32) / 255.0
+        if has_valid_depth:
+            depth = np.asarray(depth_pil, dtype=np.float32)
+            depth = np.expand_dims(depth, axis=2)   # H W 1
+            depth = depth / 256.0                   # match original code path
+        else:
+            # create dummy to keep shapes aligned; will mark has_valid_depth=False
+            depth = np.zeros((*image.shape[:2], 1), dtype=np.float32)
+
+        # KB crop (optional) — same as original
+        if self.config.do_kb_crop:
+            height, width = image.shape[:2]
+            top_margin  = int(height - 352)
+            left_margin = int((width - 1216) / 2)
+            image = image[top_margin:top_margin+352, left_margin:left_margin+1216, :]
+            depth = depth[top_margin:top_margin+352, left_margin:left_margin+1216, :]
+
+        # aug: rotate
+        if self.mode == 'train' and self.config.aug and self.config.do_random_rotate:
+            angle = (random.random() - 0.5) * 2 * self.config.degree
+            image_pil = Image.fromarray((image*255).astype(np.uint8))
+            depth_pil = Image.fromarray((depth.squeeze()*256.0).astype(np.uint16))  # back to 16-bit space for warp
+            image_pil = image_pil.rotate(angle, resample=Image.BILINEAR)
+            depth_pil = depth_pil.rotate(angle, resample=Image.NEAREST)
+            image = np.asarray(image_pil, dtype=np.float32) / 255.0
+            depth = np.asarray(depth_pil, dtype=np.float32)[..., None] / 256.0
+
+        # aug: random crop (uses input_height/width)
+        if self.mode == 'train' and self.config.aug and self.config.random_crop:
+            ih, iw = self.config.input_height, self.config.input_width
+            assert image.shape[0] >= ih and image.shape[1] >= iw, \
+                f"random_crop target {(ih,iw)} larger than image {image.shape[:2]}"
+            y = random.randint(0, image.shape[0]-ih)
+            x = random.randint(0, image.shape[1]-iw)
+            image = image[y:y+ih, x:x+iw, :]
+            depth = depth[y:y+ih, x:x+iw, :]
+
+        # aug: optional random translate
+        if self.mode == 'train' and self.config.aug and self.config.random_translate:
+            p = self.config.translate_prob
+            if random.random() <= p:
+                max_t = self.config.max_translation
+                tx = random.randint(-max_t, max_t)
+                ty = random.randint(-max_t, max_t)
+                M = np.float32([[1,0,tx],[0,1,ty]])
+                image = cv2.warpAffine(image, M, (image.shape[1], image.shape[0]))
+                depth = cv2.warpAffine(depth, M, (depth.shape[1], depth.shape[0]))
+                depth = depth[..., None]
+
+        # FINAL: enforce consistency (pick one method)
+        if self.consistent_method == "resize_crop":
+            # scale to cover target, then center-crop
+            th, tw = self.config.input_height, self.config.input_width
+            h, w = image.shape[:2]
+            scale = max(th / h, tw / w)
+            nh, nw = int(round(h*scale)), int(round(w*scale))
+
+            # resize RGB (bilinear) + depth (nearest)
+            image = cv2.resize(image, (nw, nh), interpolation=cv2.INTER_LINEAR)
+            depth = cv2.resize(depth, (nw, nh), interpolation=cv2.INTER_NEAREST)[..., None]
+
+            # print("after resize", image.shape, depth.shape)
+
+            top  = max(0, (nh - th)//2)
+            left = max(0, (nw - tw)//2)
+            image = image[top:top+th, left:left+tw, :]
+            depth = depth[top:top+th, left:left+tw, :]
+
+        elif self.consistent_method == "pad_to_mult":
+            # pad to nearest multiple (no resampling)
+            def ceil_to_mult(x, m): return (x + m - 1) // m * m
+            Ht = ceil_to_mult(image.shape[0], self.multiple_of)
+            Wt = ceil_to_mult(image.shape[1], self.multiple_of)
+            pad_top = 0; pad_left = 0
+            pad_bottom = Ht - image.shape[0]
+            pad_right  = Wt - image.shape[1]
+            image = np.pad(image, ((pad_top,pad_bottom),(pad_left,pad_right),(0,0)), mode='constant', constant_values=0)
+            depth = np.pad(depth, ((pad_top,pad_bottom),(pad_left,pad_right),(0,0)), mode='constant', constant_values=0)
+
+        # mask
+        mask = np.logical_and(depth > self.config.min_depth,
+                              depth < self.config.max_depth).squeeze()[None, ...]
+
+        sample = {
+            'image': image,
+            'depth': depth,
+            'mask': mask,
+            'focal': focal,
+            'dataset': self.config.dataset,
+            'has_valid_depth': bool(has_valid_depth and mask.sum() > 0),
+            'image_path': image_rel,
+            'depth_path': depth_rel
+        }
+
+        # let the shared transform (ToTensor/Normalize) run (it will NOT resize if you keep do_input_resize=False)
+        if self.transform:
+            sample = self.transform(sample)
+
+        sample = self.postprocess(sample)
+        return sample
 
 
 class MixedNYUKITTI(object):
@@ -449,6 +621,9 @@ class DataLoadPreprocess(Dataset):
         return result
 
     def random_crop(self, img, depth, height, width):
+        print(img.shape, depth.shape)
+        print(height, width)
+        print(img.shape[0] >= height, img.shape[1] >= width)
         assert img.shape[0] >= height
         assert img.shape[1] >= width
         assert img.shape[0] == depth.shape[0]
@@ -592,11 +767,26 @@ class ALLODataLoadPreprocess(Dataset):
         elif mode == 'online_eval':
             root = Path(config.data_path_eval)
 
+        # Ensure OpenCV EXR support is enabled
+        os.environ.setdefault("OPENCV_IO_ENABLE_OPENEXR", "1")
+
+        # Build paired samples by scanning recursively across split parts (e.g., part_1, part_2)
+        # Images can be PNG/JPG; depths are EXR (preferred) or legacy 16-bit PNG
         columns = ['image_path', 'gt_depth_path']
-        self.samples = DataFrame([{"image_path": str(frame),
-                                "gt_depth_path": str(frame).replace('images', 'depth')}
-                        for frame in root.glob('**/images/*.png')],
-                        columns=columns)
+        frames = []
+        img_exts = ("*.png", "*.jpg", "*.jpeg")
+        for ext in img_exts:
+            for frame in root.glob(f"**/images/{ext}"):
+                # Map images/.../<name>.<ext> -> depth/.../<name>.exr (or .png fallback)
+                depth_exr = Path(str(frame).replace(os.sep + 'images' + os.sep, os.sep + 'depth' + os.sep)).with_suffix('.exr')
+                if depth_exr.exists():
+                    frames.append({"image_path": str(frame), "gt_depth_path": str(depth_exr)})
+                else:
+                    depth_png = depth_exr.with_suffix('.png')
+                    if depth_png.exists():
+                        frames.append({"image_path": str(frame), "gt_depth_path": str(depth_png)})
+
+        self.samples = DataFrame(frames, columns=columns)
         self.samples = self.samples.sample(n=100, random_state=42) if config.get("debug", False) else self.samples
 
         self.mode = mode
@@ -616,9 +806,14 @@ class ALLODataLoadPreprocess(Dataset):
         depth_path = self.samples.iloc[idx].gt_depth_path
 
         sample = {"image_path": image_path, "depth_path": depth_path, "has_valid_depth": True,
-                  "focal": 1.0} #* focal is not used in ALLO dataset, so we set it to 1.0 as a placeholder
+                  "focal": 1.0}
         image = self.reader.open(image_path)
-        depth_gt = self.reader.open(depth_path)
+        # Read depth as PIL image; EXR returned as float PIL ('F'), PNG stays as 16-bit/8-bit PIL
+        is_exr = depth_path.lower().endswith('.exr')
+        if is_exr:
+            depth_gt = self._read_exr_depth(depth_path)  # PIL Image (mode 'F') in meters
+        else:
+            depth_gt = self.reader.open(depth_path)      # PIL Image in millimeters
 
         if self.mode == 'train':
             if self.config.do_random_rotate and (self.config.aug):
@@ -628,9 +823,12 @@ class ALLODataLoadPreprocess(Dataset):
                     depth_gt, random_angle, flag=Image.NEAREST)
 
             image = np.asarray(image, dtype=np.float32) / 255.0
-            depth_gt = np.asarray(depth_gt, dtype=np.float32)
-            depth_gt = np.expand_dims(depth_gt, axis=2)
-            depth_gt = depth_gt / 1000.0
+            # Convert depth PIL to numpy and add channel
+            depth_arr = np.asarray(depth_gt, dtype=np.float32)
+            if not is_exr:
+                # convert millimeters to meters
+                depth_arr = depth_arr / 1000.0
+            depth_gt = depth_arr[..., None]
 
             if self.config.aug and (self.config.random_crop):
                 image, depth_gt = self.random_crop(
@@ -644,9 +842,10 @@ class ALLODataLoadPreprocess(Dataset):
         else:
             if self.mode == 'online_eval':
                 image = np.asarray(image, dtype=np.float32) / 255.0
-                depth_gt = np.asarray(depth_gt, dtype=np.float32)
-                depth_gt = np.expand_dims(depth_gt, axis=2)
-                depth_gt = depth_gt / 1000.0
+                depth_arr = np.asarray(depth_gt, dtype=np.float32)
+                if not is_exr:
+                    depth_arr = depth_arr / 1000.0
+                depth_gt = depth_arr[..., None]
 
         mask = np.logical_and(depth_gt > self.config.min_depth,
                                 depth_gt < self.config.max_depth).squeeze()[None, ...]
@@ -660,6 +859,30 @@ class ALLODataLoadPreprocess(Dataset):
         sample = self.postprocess(sample)   #* doesn't do anything
         sample['dataset'] = self.config.dataset
         return sample
+
+    def _read_exr_depth(self, fpath):
+        # Returns PIL Image (mode 'F') with float32 depth in meters
+        img = cv2.imread(fpath, cv2.IMREAD_UNCHANGED)
+        if img is None:
+            # Try PNG fallback with same stem
+            png_fallback = Path(fpath).with_suffix('.png')
+            if png_fallback.exists():
+                try:
+                    pil_png = Image.open(str(png_fallback))
+                    arr = np.asarray(pil_png, dtype=np.float32)
+                    arr = arr / 1000.0  # mm -> m
+                    return Image.fromarray(arr, mode='F')
+                except Exception:
+                    pass
+            warnings.warn(f"EXR read failed for {fpath}. Ensure OpenCV EXR is enabled; tried PNG fallback: {'found' if png_fallback.exists() else 'missing'}")
+            raise IOError(f"Failed to read EXR depth: {fpath}. Ensure OpenCV EXR support is enabled.")
+        if img.ndim == 3:
+            img = img[..., 0]
+        img = img.astype(np.float32)
+        invalid = ~np.isfinite(img) | (img <= 0)
+        if invalid.any():
+            img[invalid] = 0.0
+        return Image.fromarray(img, mode='F')
 
     def rotate_image(self, image, angle, flag=Image.BILINEAR):
         result = image.rotate(angle, resample=flag)

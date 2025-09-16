@@ -173,7 +173,7 @@ class Resize(object):
         return nn.functional.interpolate(x, (height, width), mode='bilinear', align_corners=True)
 
 class PrepForMidas(object):
-    def __init__(self, resize_mode="minimal", keep_aspect_ratio=True, img_size=384, do_resize=True):
+    def __init__(self, resize_mode="minimal", keep_aspect_ratio=False, img_size=384, do_resize=True):
         if isinstance(img_size, int):
             img_size = (img_size, img_size)
         net_h, net_w = img_size
@@ -187,7 +187,7 @@ class PrepForMidas(object):
 
 
 class MidasCore(nn.Module):
-    def __init__(self, midas, trainable=False, fetch_features=True, layer_names=('out_conv', 'l4_rn', 'r4', 'r3', 'r2', 'r1'), freeze_bn=False, keep_aspect_ratio=True,
+    def __init__(self, midas, trainable=False, fetch_features=True, layer_names=('out_conv', 'l4_rn', 'r4', 'r3', 'r2', 'r1'), freeze_bn=False, keep_aspect_ratio=False,
                  img_size=384, **kwargs):
         """Midas Base model used for multi-scale feature extraction.
 

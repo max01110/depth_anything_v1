@@ -38,7 +38,7 @@ HOME_DIR = "/home/data"
 
 COMMON_CONFIG = {
     "save_dir": os.path.expanduser("./depth_anything_finetune"),
-    "project": "Depth Anything",
+    "project": "Depth Anything - STU_KITTI",
     "tags": '',
     "notes": "",
     "gpu": None,
@@ -52,22 +52,22 @@ DATASETS_CONFIG = {
         "dataset": "kitti",
         "min_depth": 0.001,
         "max_depth": 80,
-        "data_path": os.path.join(HOME_DIR, "kitti/raw_data"),
-        "gt_path": os.path.join(HOME_DIR, "kitti/gt_depth"),
-        "filenames_file": "./train_test_inputs/kitti_eigen_train_files_with_gt.txt",
-        "input_height": 352,
-        "input_width": 1216,  # 704
-        "data_path_eval": os.path.join(HOME_DIR, "kitti/raw_data"),
-        "gt_path_eval": os.path.join(HOME_DIR, "kitti/gt_depth"),
-        "filenames_file_eval": "./train_test_inputs/kitti_eigen_test_files_with_gt.txt",
+        "data_path": os.path.join(HOME_DIR, "images"),
+        "gt_path": os.path.join(HOME_DIR, "kitti_gt_depth"),
+        "filenames_file": "./train_test_inputs/cama0_stu_kitti_train_files_with_gt.txt",
+        "input_height": 1208,
+        "input_width": 1920,  # 704
+        "data_path_eval": os.path.join(HOME_DIR, "images"),
+        "gt_path_eval": os.path.join(HOME_DIR, "kitti_gt_depth"),
+        "filenames_file_eval": "./train_test_inputs/cama0_stu_kitti_test_files_with_gt.txt",
 
         "min_depth_eval": 1e-3,
         "max_depth_eval": 80,
 
         "do_random_rotate": True,
         "degree": 1.0,
-        "do_kb_crop": True,
-        "garg_crop": True,
+        "do_kb_crop": False,
+        "garg_crop": False,
         "eigen_crop": False,
         "use_right": False
     },
@@ -75,9 +75,9 @@ DATASETS_CONFIG = {
         "dataset": "kitti",
         "min_depth": 0.001,
         "max_depth": 80,
-        "data_path": os.path.join(HOME_DIR, "kitti/raw_data"),
-        "gt_path": os.path.join(HOME_DIR, "kitti/gt_depth"),
-        "filenames_file": "./train_test_inputs/kitti_eigen_train_files_with_gt.txt",
+        "data_path": os.path.join(HOME_DIR, "train_images"),
+        "gt_path": os.path.join(HOME_DIR, "train_depth"),
+        "filenames_file": "./train_test_inputs/cama0_stu_train_files_with_gt.txt",
         "input_height": 352,
         "input_width": 1216,
         "data_path_eval": os.path.join(HOME_DIR, "Kitti/raw_data"),
@@ -94,6 +94,83 @@ DATASETS_CONFIG = {
         "eigen_crop": False,
         "use_right": False
     },
+
+    "STU": {
+        "dataset": "STU",
+        "min_depth": 0.001,
+        "max_depth": 80,
+        "project": "Depth Anything - STU",
+        "data_path": os.path.join(HOME_DIR, "train_images_resized"),
+        "gt_path": os.path.join(HOME_DIR, "train_depths_resized"),
+        "filenames_file": "./train_test_inputs/cama0_stu_train_files_with_gt.txt",
+        "input_height": 364,
+        "input_width": 770,  # 704
+        "data_path_eval": os.path.join(HOME_DIR, "val_images_resized"),
+        "gt_path_eval": os.path.join(HOME_DIR, "val_depths_resized"),
+        "filenames_file_eval": "./train_test_inputs/cama0_stu_test_files_with_gt.txt",
+
+        "min_depth_eval": 1e-3,
+        "max_depth_eval": 80,
+
+        "do_random_rotate": True,
+        "degree": 1.0,
+        "do_kb_crop": False,
+        "garg_crop": False,
+        "eigen_crop": False,
+        "use_right": False
+    },
+
+    "STU-KITTI": {
+        "dataset": "STU-KITTI",
+        "min_depth": 0.001,
+        "max_depth": 80,
+        "project": "Depth Anything - STU_KITTI",
+        "data_path": os.path.join(HOME_DIR, "images_resized"),
+        "gt_path": os.path.join(HOME_DIR, "depths_resized"),
+        "filenames_file": "./train_test_inputs/cama0_stu_kitti_train_files_with_gt.txt",
+        "input_height": 364,
+        "input_width": 770,  # 704
+        "data_path_eval": os.path.join(HOME_DIR, "images_resized"),
+        "gt_path_eval": os.path.join(HOME_DIR, "depths_resized"),
+        "filenames_file_eval": "./train_test_inputs/cama0_stu_kitti_test_files_with_gt.txt",
+
+        "min_depth_eval": 1e-3,
+        "max_depth_eval": 80,
+
+        "do_random_rotate": True,
+        "degree": 1.0,
+        "do_kb_crop": False,
+        "garg_crop": False,
+        "eigen_crop": False,
+        "use_right": False
+    },
+
+    "STU-KITTI-KITTI360": {
+        "dataset": "STU-KITTI-KITTI360",
+        "min_depth": 0.001,
+        "max_depth": 80,
+        "project": "Depth Anything - STU_KITTI_KITTI360",
+        "data_path": os.path.join(HOME_DIR, "images_resized"),
+        "gt_path": os.path.join(HOME_DIR, "depths_resized"),
+        "filenames_file": "./train_test_inputs/cama0_stu_kitti_kitti360_train_files_with_gt.txt",
+        "input_height": 364,
+        "input_width": 770,  # 704
+        "data_path_eval": os.path.join(HOME_DIR, "images_resized"),
+        "gt_path_eval": os.path.join(HOME_DIR, "depths_resized"),
+        "filenames_file_eval": "./train_test_inputs/cama0_stu_kitti_kitti360_test_files_with_gt.txt",
+
+        "min_depth_eval": 1e-3,
+        "max_depth_eval": 80,
+
+        "do_random_rotate": True,
+        "degree": 1.0,
+        "do_kb_crop": False,
+        "garg_crop": False,
+        "eigen_crop": False,
+        "use_right": False
+    },
+
+
     "allo": {
         "dataset": "allo",
         "min_depth": 1e-5,
@@ -101,6 +178,27 @@ DATASETS_CONFIG = {
         "data_path": os.path.join(HOME_DIR, "allo_monodepth/train"),
         "input_height": 720,
         "input_width": 1280,  # 704
+        "data_path_eval": os.path.join(HOME_DIR, "allo_monodepth/val"),
+
+        "min_depth_eval": 1e-5,
+        "max_depth_eval": 100,
+
+        "do_random_rotate": True,
+        "degree": 10.0,
+        "do_kb_crop": False,
+        "garg_crop": False,
+        "eigen_crop": False,
+        "mean": [0.2083, 0.2124, 0.2146],
+        "std": [0.2669, 0.2700, 0.2711],
+    },
+    # Alias dataset for 3D Allo that follows the same folder structure
+    "3d_allo": {
+        "dataset": "3d_allo",
+        "min_depth": 1e-5,
+        "max_depth": 100,
+        "data_path": os.path.join(HOME_DIR, "allo_monodepth/train"),
+        "input_height": 720,
+        "input_width": 1280,
         "data_path_eval": os.path.join(HOME_DIR, "allo_monodepth/val"),
 
         "min_depth_eval": 1e-5,
@@ -261,7 +359,7 @@ COMMON_TRAINING_CONFIG = {
     "clip_grad": 0.1,
     "use_shared_dict": False,
     "shared_dict": None,
-    "use_amp": False,
+    "use_amp": True,
 
     "aug": True,
     "random_crop": False,
@@ -269,9 +367,11 @@ COMMON_TRAINING_CONFIG = {
     "translate_prob": 0.2,
     "max_translation": 100,
 
-    "validate_every": 0.25,
+    "validate_every": 1,
     "log_images_every": 0.1,
     "prefetch": False,
+
+    "ensure_multiple_of":1
 }
 
 
@@ -396,7 +496,7 @@ def get_config(model_name, mode='train', dataset=None, **overwrite_kwargs):
     check_choices("Model", model_name, ["zoedepth", "zoedepth_nk"])
     check_choices("Mode", mode, ["train", "infer", "eval"])
     if mode == "train":
-        check_choices("Dataset", dataset, ["nyu", "kitti", "allo", "mix", None])
+        check_choices("Dataset", dataset, ["nyu", "kitti", "allo", "3d_allo", "STU", "STU-KITTI", "STU-KITTI-KITTI360", "mix", None])
 
     config = flatten({**COMMON_CONFIG, **COMMON_TRAINING_CONFIG})
     config = update_model_config(config, mode, model_name)

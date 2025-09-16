@@ -177,7 +177,7 @@ class Resize(object):
 class PrepForMidas(object):
     def __init__(self, 
                  resize_mode="minimal", 
-                 keep_aspect_ratio=True, 
+                 keep_aspect_ratio=False, 
                  img_size=384, 
                  do_resize=True,
                  mean=[0.485, 0.456, 0.406],
@@ -188,7 +188,7 @@ class PrepForMidas(object):
         net_h, net_w = img_size
         self.normalization = Normalize(
             mean=mean, std=std)
-        self.resizer = Resize(net_w, net_h, keep_aspect_ratio=keep_aspect_ratio, ensure_multiple_of=14, resize_method=resize_mode) \
+        self.resizer = Resize(net_w, net_h, keep_aspect_ratio=keep_aspect_ratio, ensure_multiple_of=1, resize_method=resize_mode) \
             if do_resize else nn.Identity()
 
     def __call__(self, x):
@@ -354,8 +354,8 @@ class DepthAnythingCore(nn.Module):
         
         depth_anything = DPT_DINOv2(out_channels=[256, 512, 1024, 1024], use_clstoken=False)
         
-        # state_dict = torch.load('../../../misc/depth_anything/depth_anything_vitl14_pretrain.pth', map_location='cpu')
-        state_dict = torch.load('../../../misc/depth_anything/depth_anything_v2_vitl_pretrain.pth', map_location='cpu')
+        state_dict = torch.load('../../misc/depth_anything/depth_anything_vitl14.pth', map_location='cpu')
+        #state_dict = torch.load('../../../misc/depth_anything/depth_anything_v2_vitl_pretrain.pth', map_location='cpu')
         depth_anything.load_state_dict(state_dict, strict=True)
         
         kwargs.update({'keep_aspect_ratio': force_keep_ar})
